@@ -29,6 +29,7 @@ public sealed class SemanticNodeMetadata
     public string Type { get; set; } = "content";
 
     public EmbeddingMetadata? Embedding { get; set; }
+    public bool IsEmbeddingUpToDate { get; set; }
 }
 
 public sealed class EmbeddingMetadata

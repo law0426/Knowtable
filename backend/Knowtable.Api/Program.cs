@@ -2,6 +2,7 @@ using Knowtable.Api.Services;
 using Knowtable.Api.Storage;
 
 
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -15,6 +16,7 @@ builder.Services.AddSingleton<IProjectStorage, FileProjectStorage>();
 builder.Services.AddSingleton<ICardStorage, FileCardStorage>();
 builder.Services.AddScoped<StorageOrchestrator>();
 builder.Services.AddScoped<CardOrchestrator>();
+builder.Services.AddScoped<CardEmbeddingService>();
 builder.Services.AddHttpClient<IOllamaEmbeddingService, OllamaEmbeddingService>(client =>
 {
     var baseUrl = builder.Configuration["Ollama:BaseUrl"]

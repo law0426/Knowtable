@@ -39,6 +39,10 @@ export default function App() {
     projectTitle,
     projectTags,
     isProjectDetailsDirty,
+    projectsDirectoryHandle,
+    projectsDirectoryStatus,
+    projectsDirectoryError,
+    connectProjectsDirectory,
     isLoading,
     error,
     startNewProject,
@@ -131,6 +135,10 @@ export default function App() {
         projectTitle={projectTitle}
         loadProject={loadProject}
         isLoading={isLoading}
+        projectsDirectoryHandle={projectsDirectoryHandle}
+        projectsDirectoryStatus={projectsDirectoryStatus}
+        projectsDirectoryError={projectsDirectoryError}
+        connectProjectsDirectory={connectProjectsDirectory}
       />
 
       <NewProjectButton

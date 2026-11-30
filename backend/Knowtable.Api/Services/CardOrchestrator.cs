@@ -1,7 +1,7 @@
-
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Knowtable.Api.Mapping;
 using Knowtable.Api.Models;
 using Knowtable.Api.Storage;
 
@@ -9,28 +9,21 @@ namespace Knowtable.Api.Services;
 
 public sealed class CardOrchestrator
 {
-    public CardOrchestrator(
-        IProjectStorage projectStorage,
-        ICardStorage cardStorage,
-        IOllamaEmbeddingService embeddingService)
-    {
-        _projectStorage = projectStorage;
-        _cardStorage = cardStorage;
-        _embeddingService = embeddingService;
-    }
-
     private readonly IProjectStorage _projectStorage;
     private readonly ICardStorage _cardStorage;
+    private readonly CardEmbeddingService _cardEmbeddingService;
 
     private static readonly Guid WelcomeCardId =
         Guid.Parse("d5fba12a-8a5e-4e0e-9e3a-7a38cf67c442");
 
     public CardOrchestrator(
         IProjectStorage projectStorage,
-        ICardStorage cardStorage)
+        ICardStorage cardStorage,
+        CardEmbeddingService cardEmbeddingService)
     {
         _projectStorage = projectStorage;
         _cardStorage = cardStorage;
+        _cardEmbeddingService = cardEmbeddingService;
     }
 
     public async Task<CardDto?> CreateCardAsync(
@@ -59,7 +52,8 @@ public sealed class CardOrchestrator
             SavedAtUtc = timestamp
         };
 
-        await _cardStorage.StoreSavedCardAsync(card, cancellationToken);
+        await _cardStorage.StoreSavedCardAsync(
+            card, cancellationToken);
 
         await _cardStorage.StoreUnsavedCardAsync(
             projectId, card, cancellationToken);
@@ -79,9 +73,8 @@ public sealed class CardOrchestrator
         await _projectStorage.StoreProjectAsync(
             project, cancellationToken);
 
-        return ToDto(card, geometry);
+        return CardMapper.ToDto(card, geometry);
     }
-    private readonly IOllamaEmbeddingService _embeddingService;
 
     public async Task<CardDocument> CreateWorkingCopyAsync(
         Guid projectId,
@@ -90,7 +83,7 @@ public sealed class CardOrchestrator
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var workingCopy = CreateWorkingCopy(source);
+        var workingCopy = CardMapper.CreateWorkingCopy(source);
 
         await _cardStorage.StoreUnsavedCardAsync(
             projectId, workingCopy, cancellationToken);
@@ -131,19 +124,8 @@ public sealed class CardOrchestrator
         CardDto card,
         CancellationToken cancellationToken = default)
     {
-        ValidateCard(projectId, card);
-
-        var existingCard = await _cardStorage.LoadUnsavedCardAsync(
-            projectId, card.Id, cancellationToken);
-
-        existingCard ??= await _cardStorage.LoadSavedCardAsync(
-            card.Id, cancellationToken);
-
-        var document = ToDocument(
-            card, DateTimeOffset.UtcNow, existingCard);
-
-        await UpdateEmbeddingAsync(
-            document, existingCard, cancellationToken);
+        var document = await PrepareCardDocumentAsync(
+            projectId, card, cancellationToken);
 
         await _cardStorage.StoreUnsavedCardAsync(
             projectId, document, cancellationToken);
@@ -158,19 +140,8 @@ public sealed class CardOrchestrator
         CardDto card,
         CancellationToken cancellationToken = default)
     {
-        ValidateCard(projectId, card);
-
-        var existingCard = await _cardStorage.LoadUnsavedCardAsync(
-            projectId, card.Id, cancellationToken);
-
-        existingCard ??= await _cardStorage.LoadSavedCardAsync(
-            card.Id, cancellationToken);
-
-        var document = ToDocument(
-            card, DateTimeOffset.UtcNow, existingCard);
-
-        await UpdateEmbeddingAsync(
-            document, existingCard, cancellationToken);
+        var document = await PrepareCardDocumentAsync(
+            projectId, card, cancellationToken);
 
         await _cardStorage.StoreUnsavedCardAsync(
             projectId, document, cancellationToken);
@@ -199,105 +170,43 @@ public sealed class CardOrchestrator
                 $"Saved card '{currentCard.Id}' was not found.");
         }
 
-        var revertedCard = CreateWorkingCopy(savedCard);
+        var revertedCard = CardMapper.CreateWorkingCopy(savedCard);
         revertedCard.SavedAtUtc = DateTimeOffset.UtcNow;
 
         await _cardStorage.StoreUnsavedCardAsync(
             projectId, revertedCard, cancellationToken);
 
-        return ToDto(
+        return CardMapper.ToDto(
             revertedCard,
-            new CardGeometry
-            {
-                X = currentCard.X,
-                Y = currentCard.Y,
-                Width = currentCard.Width,
-                Height = currentCard.Height
-            });
+            CardMapper.ToGeometry(currentCard));
     }
 
+    // Compatibility wrapper for existing callers.
     public CardDto ToDto(CardDocument card, CardGeometry geometry)
     {
-        return new CardDto
-        {
-            Id = card.Id,
-            FrontContent = CloneContent(card.FrontContent),
-            TagIds = card.Metadata.TagIds.ToList(),
-            X = geometry.X,
-            Y = geometry.Y,
-            Width = geometry.Width,
-            Height = geometry.Height,
-            SavedAtUtc = card.SavedAtUtc
-        };
+        return CardMapper.ToDto(card, geometry);
     }
 
-    private static CardDocument CreateWorkingCopy(CardDocument source)
-    {
-        var metadata = CloneMetadata(source.Metadata);
-        metadata.CardId = source.Id;
-
-        return new CardDocument
-        {
-            Id = source.Id,
-            FrontContent = CloneContent(source.FrontContent),
-            Metadata = metadata,
-            SavedAtUtc = source.SavedAtUtc
-        };
-    }
-
-    private static CardDocument ToDocument(
+    private async Task<CardDocument> PrepareCardDocumentAsync(
+        Guid projectId,
         CardDto card,
-        DateTimeOffset savedAtUtc,
-        CardDocument? existingCard)
+        CancellationToken cancellationToken)
     {
-        var metadata = CloneMetadata(existingCard?.Metadata);
+        ValidateCard(projectId, card);
 
-        metadata.CardId = card.Id;
-        metadata.TagIds = card.TagIds.ToList();
+        var existingCard = await _cardStorage.LoadUnsavedCardAsync(
+            projectId, card.Id, cancellationToken);
 
-        return new CardDocument
-        {
-            Id = card.Id,
-            FrontContent = CloneContent(card.FrontContent),
-            Metadata = metadata,
-            SavedAtUtc = savedAtUtc
-        };
-    }
+        existingCard ??= await _cardStorage.LoadSavedCardAsync(
+            card.Id, cancellationToken);
 
-    private static CardMetadataDocument CloneMetadata(
-        CardMetadataDocument? metadata)
-    {
-        var sourceNode = metadata?.Node;
-        var sourceEmbedding = sourceNode?.Embedding;
+        var document = CardMapper.ToDocument(
+            card, DateTimeOffset.UtcNow, existingCard);
 
-        return new CardMetadataDocument
-        {
-            CardId = metadata?.CardId ?? Guid.Empty,
-            TagIds = metadata?.TagIds?.ToList() ?? new(),
-            Node = new SemanticNodeMetadata
-            {
-                Id = sourceNode?.Id is Guid nodeId &&
-                     nodeId != Guid.Empty
-                    ? nodeId
-                    : Guid.NewGuid(),
+        await _cardEmbeddingService.UpdateEmbeddingAsync(
+    document, existingCard, cancellationToken);
 
-                Type = string.IsNullOrWhiteSpace(sourceNode?.Type)
-                    ? "content"
-                    : sourceNode.Type,
-
-                Embedding = sourceEmbedding is null
-                    ? null
-                    : new EmbeddingMetadata
-                    {
-                        Model = sourceEmbedding.Model,
-                        ModelDigest = sourceEmbedding.ModelDigest,
-                        Dimensions = sourceEmbedding.Dimensions,
-                        InputHash = sourceEmbedding.InputHash,
-                        Vector = sourceEmbedding.Vector?.ToArray()
-                            ?? Array.Empty<float>()
-                    }
-            }
-        };
+        return document;
     }
 
     private static void ValidateCard(Guid projectId, CardDto card)
@@ -309,17 +218,6 @@ public sealed class CardOrchestrator
 
         if (card.Id == Guid.Empty)
             throw new ArgumentException("Card ID cannot be empty.");
-    }
-
-    private static JsonElement? CloneContent(JsonElement? content)
-    {
-        if (content is null ||
-            content.Value.ValueKind == JsonValueKind.Undefined)
-        {
-            return null;
-        }
-
-        return content.Value.Clone();
     }
 
     private static JsonElement CreateTextDocument(string text)
@@ -351,21 +249,6 @@ public sealed class CardOrchestrator
             ["type"] = "doc",
             ["content"] = paragraphs
         });
-    }
-
-    private async Task UpdateEmbeddingAsync(
-        CardDocument document,
-        CardDocument? existingCard,
-        CancellationToken cancellationToken)
-    {
-        var text = TiptapTextExtractor.ExtractText(
-            document.FrontContent);
-
-        document.Metadata.Node.Embedding =
-            await _embeddingService.GetOrCreateEmbeddingAsync(
-                text,
-                existingCard?.Metadata?.Node?.Embedding,
-                cancellationToken);
     }
 
     public async Task<CardDocument> GetOrCreateWelcomeCardAsync(

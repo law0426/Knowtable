@@ -5,27 +5,45 @@ export default function ProjectSelector({
     projectTitle,
     loadProject,
     isLoading,
+    projectsDirectoryHandle,
+    projectsDirectoryStatus,
+    projectsDirectoryError,
+    connectProjectsDirectory,
 }) {
     const [isSelecting, setIsSelecting] = useState(false);
-    const [error, setError] = useState(null);
+    const [selectionError, setSelectionError] = useState(null);
 
-    async function handleSelectProject() {
+    const isConnected =
+        projectsDirectoryStatus === "ready" &&
+        projectsDirectoryHandle !== null;
+
+    async function handleClick() {
+        setSelectionError(null);
+
+        // First connect, or restore permission, to Projects.
+        if (!isConnected) {
+            await connectProjectsDirectory();
+            return;
+        }
+
         if (!window.showDirectoryPicker) {
-            setError("Folder selection requires Chrome or Edge.");
+            setSelectionError(
+                "Your browser does not support directory selection."
+            );
             return;
         }
 
         setIsSelecting(true);
-        setError(null);
 
         try {
-            // Let the user select a project folder.
+            // Open the native picker inside the Projects directory.
             const directory = await window.showDirectoryPicker({
                 id: "knowtable-project",
                 mode: "read",
+                startIn: projectsDirectoryHandle,
             });
 
-            // Read the project manifest.
+            // Read the selected project's manifest.
             const manifestHandle = await directory.getFileHandle(
                 "project.json"
             );
@@ -33,26 +51,46 @@ export default function ProjectSelector({
             const file = await manifestHandle.getFile();
             const project = JSON.parse(await file.text());
 
-            if (!project.id) {
+            if (typeof project.id !== "string" || !project.id) {
                 throw new Error(
-                    "The selected project.json has no project ID."
+                    "The selected project has an invalid ID."
                 );
             }
 
-            // Load the project through the existing API workflow.
-            await loadProject(project.id);
+            // Load through the existing API.
+            const loaded = await loadProject(project.id);
+
+            if (!loaded) {
+                setSelectionError(
+                    "The selected project could not be loaded."
+                );
+            }
 
         } catch (err) {
             if (err.name === "AbortError") return;
 
             if (err.name === "NotFoundError") {
-                setError("No project.json found in that folder.");
+                setSelectionError(
+                    "The selected folder does not contain project.json."
+                );
             } else {
-                setError(err.message || "Failed to select project.");
+                setSelectionError(err.message);
             }
         } finally {
             setIsSelecting(false);
         }
+    }
+
+    let buttonLabel;
+
+    if (projectsDirectoryStatus === "checking") {
+        buttonLabel = "Checking Projects folder...";
+    } else if (!isConnected) {
+        buttonLabel = projectsDirectoryStatus === "needs-permission"
+            ? "Reconnect Projects folder"
+            : "Connect Projects folder";
+    } else {
+        buttonLabel = `Current project: ${projectTitle || "Unsaved project"}`;
     }
 
     return (
@@ -64,31 +102,27 @@ export default function ProjectSelector({
         }}>
             <button
                 type="button"
-                onClick={handleSelectProject}
-                disabled={isLoading || isSelecting}
+                onClick={handleClick}
+                disabled={isLoading || isSelecting ||
+                    projectsDirectoryStatus === "checking"}
                 style={{
                     display: "flex",
                     alignItems: "center",
                     gap: 12,
-                    padding: "8px 12px",
+                    padding: "9px 12px",
                     background: "white",
                     border: "1px solid #ccc",
                     borderRadius: 5,
                     cursor: isSelecting ? "wait" : "pointer",
                 }}
             >
-                <span>
-                    {isSelecting
-                        ? "Opening project..."
-                        : `Current project: ${projectTitle || "Unsaved project"}`}
-                </span>
-
-                <span aria-hidden="true">▾</span>
+                {isSelecting ? "Opening project..." : buttonLabel}
+                {isConnected && <span aria-hidden="true">▾</span>}
             </button>
 
-            {error && (
+            {(selectionError || projectsDirectoryError) && (
                 <p role="alert" style={{ color: "red" }}>
-                    {error}
+                    {selectionError || projectsDirectoryError}
                 </p>
             )}
         </div>

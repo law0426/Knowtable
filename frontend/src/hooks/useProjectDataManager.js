@@ -1,21 +1,135 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+    getProjectsDirectoryHandle,
+    saveProjectsDirectoryHandle,
+    queryDirectoryPermission,
+    requestDirectoryPermission,
+} from "../utils/projectDirectoryStorage";
+
 const PROJECT_ID_KEY = "knowtable.projectId";
 
 export default function useProjectDataManager(replaceCards) {
     const [projectId, setProjectId] = useState(
         () => localStorage.getItem(PROJECT_ID_KEY)
     );
+
     const [projectTitle, setProjectTitle] = useState("");
     const [projectTags, setProjectTags] = useState([]);
     const [isProjectDetailsDirty, setIsProjectDetailsDirty] = useState(false);
+
+    const [projectsDirectoryHandle, setProjectsDirectoryHandle] =
+        useState(null);
+
+    const [projectsDirectoryStatus, setProjectsDirectoryStatus] =
+        useState("checking");
+
+    const [projectsDirectoryError, setProjectsDirectoryError] =
+        useState(null);
 
     const [isLoading, setIsLoading] = useState(true);
     const [isStartingNewProject, setIsStartingNewProject] = useState(false);
     const [error, setError] = useState(null);
 
     const started = useRef(false);
+
+    // Restore the previously selected Projects directory.
+    useEffect(() => {
+        let cancelled = false;
+
+        async function restoreDirectory() {
+            try {
+                const handle = await getProjectsDirectoryHandle();
+
+                if (cancelled) return;
+
+                if (!handle) {
+                    setProjectsDirectoryStatus("needs-selection");
+                    return;
+                }
+
+                setProjectsDirectoryHandle(handle);
+
+                const permission = await queryDirectoryPermission(handle);
+
+                if (cancelled) return;
+
+                setProjectsDirectoryStatus(
+                    permission === "granted"
+                        ? "ready"
+                        : "needs-permission"
+                );
+
+            } catch (err) {
+                if (cancelled) return;
+
+                setProjectsDirectoryError(err.message);
+                setProjectsDirectoryStatus("needs-selection");
+            }
+        }
+
+        restoreDirectory();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    // Connect or restore permission to the Projects directory.
+    // Must be called from a user interaction.
+    const connectProjectsDirectory = useCallback(async () => {
+        setProjectsDirectoryError(null);
+
+        try {
+            if (!window.showDirectoryPicker) {
+                throw new Error(
+                    "Your browser does not support directory selection."
+                );
+            }
+
+            let handle = projectsDirectoryHandle;
+
+            if (handle) {
+                let permission = await queryDirectoryPermission(handle);
+
+                if (permission !== "granted") {
+                    permission = await requestDirectoryPermission(handle);
+                }
+
+                if (permission !== "granted") {
+                    throw new Error(
+                        "Permission to access the Projects folder was not granted."
+                    );
+                }
+            } else {
+                handle = await window.showDirectoryPicker({
+                    id: "knowtable-projects",
+                    mode: "read",
+                    startIn: "documents",
+                });
+
+                if (handle.name !== "Projects") {
+                    throw new Error(
+                        "Please select the KnowtableData/Projects folder."
+                    );
+                }
+
+                await saveProjectsDirectoryHandle(handle);
+                setProjectsDirectoryHandle(handle);
+            }
+
+            setProjectsDirectoryStatus("ready");
+            return true;
+
+        } catch (err) {
+            if (err.name === "AbortError") return false;
+
+            setProjectsDirectoryError(err.message);
+
+            return false;
+        }
+    }, [projectsDirectoryHandle]);
 
     const applyProject = useCallback((project) => {
         localStorage.setItem(PROJECT_ID_KEY, project.id);
@@ -64,9 +178,11 @@ export default function useProjectDataManager(replaceCards) {
             replaceCards(draft.cards ?? []);
 
             return true;
+
         } catch (err) {
             setError(err.message);
             return false;
+
         } finally {
             setIsStartingNewProject(false);
         }
@@ -80,7 +196,9 @@ export default function useProjectDataManager(replaceCards) {
             const response = await fetch(`/api/projects/${id}`);
 
             if (!response.ok) {
-                throw new Error(`Loading project failed: ${response.status}`);
+                throw new Error(
+                    `Loading project failed: ${response.status}`
+                );
             }
 
             const project = await response.json();
@@ -88,9 +206,11 @@ export default function useProjectDataManager(replaceCards) {
             applyProject(project);
 
             return true;
+
         } catch (err) {
             setError(err.message);
             return false;
+
         } finally {
             setIsLoading(false);
         }
@@ -110,6 +230,7 @@ export default function useProjectDataManager(replaceCards) {
         setIsProjectDetailsDirty(true);
     }, []);
 
+    // Initialize the active project.
     useEffect(() => {
         if (started.current) return;
         started.current = true;
@@ -144,8 +265,10 @@ export default function useProjectDataManager(replaceCards) {
                 setIsProjectDetailsDirty(false);
 
                 replaceCards(draft.cards ?? []);
+
             } catch (err) {
                 setError(err.message);
+
             } finally {
                 setIsLoading(false);
             }
@@ -159,8 +282,14 @@ export default function useProjectDataManager(replaceCards) {
         projectTitle,
         projectTags,
         isProjectDetailsDirty,
+
         updateProjectTitle,
         updateProjectTags,
+
+        projectsDirectoryHandle,
+        projectsDirectoryStatus,
+        projectsDirectoryError,
+        connectProjectsDirectory,
 
         isLoading,
         isStartingNewProject,

@@ -13,8 +13,8 @@ public sealed class CardDto
     public double X { get; set; }
     public double Y { get; set; }
 
-    public double Width { get; set; } = 240;
-    public double Height { get; set; } = 180;
+    public double Width { get; set; } = CardGeometry.DefaultWidth;
+    public double Height { get; set; } = CardGeometry.DefaultHeight;
 
     public DateTimeOffset SavedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

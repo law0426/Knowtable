@@ -1,6 +1,8 @@
 
+using Knowtable.Api.Mapping;
 using Knowtable.Api.Models;
 using Knowtable.Api.Storage;
+using Knowtable.Api.Configuration;
 
 namespace Knowtable.Api.Services;
 
@@ -31,7 +33,7 @@ public sealed class StorageOrchestrator
             Cards =
             {
                 _cardOrchestrator.ToDto(
-                    welcomeCard, GetWelcomeGeometry())
+                    welcomeCard, ProjectConfig.CreateWelcomeCardGeometry())
             }
         };
     }
@@ -44,7 +46,7 @@ public sealed class StorageOrchestrator
         var welcomeCard = await _cardOrchestrator.GetOrCreateWelcomeCardAsync(
             cancellationToken);
 
-        var geometry = GetWelcomeGeometry();
+        var geometry = ProjectConfig.CreateWelcomeCardGeometry();
 
         var project = new ProjectDocument
         {
@@ -61,11 +63,9 @@ public sealed class StorageOrchestrator
             }
         };
 
-        // Create the project folder and manifest first.
         await _projectStorage.StoreProjectAsync(
             project, cancellationToken);
 
-        // Only now can the working copy locate its project folder.
         var workingCopy = await _cardOrchestrator.CreateWorkingCopyAsync(
             project.Id, welcomeCard, cancellationToken);
 
@@ -148,19 +148,33 @@ public sealed class StorageOrchestrator
 
         EnsureUniqueCardIds(project.Cards);
 
-        // Save the project manifest first.
-        // This also handles folder creation or renaming.
-        var savedProject = await AutosaveProjectLayoutAsync(
-            project, cancellationToken);
+        var existingProject = await _projectStorage.LoadProjectAsync(
+            project.Id, cancellationToken);
 
-        // Save every card's working and saved copies.
+        // Create the initial project folder before storing working copies.
+        if (existingProject is null)
+        {
+            var initialDocument = new ProjectDocument
+            {
+                Id = project.Id,
+                Title = project.Title,
+                Tags = project.Tags.ToList(),
+                Cards = new()
+            };
+
+            await _projectStorage.StoreProjectAsync(
+                initialDocument, cancellationToken);
+        }
+
+        // Save cards before publishing their references in the manifest.
         foreach (var card in project.Cards)
         {
             await _cardOrchestrator.SaveCardAsync(
                 project.Id, card, cancellationToken);
         }
 
-        return savedProject;
+        return await AutosaveProjectLayoutAsync(
+            project, cancellationToken);
     }
 
     public async Task<ProjectDto> AutosaveProjectLayoutAsync(
@@ -178,17 +192,9 @@ public sealed class StorageOrchestrator
         {
             Id = project.Id,
             Title = project.Title,
-            Cards = project.Cards.Select(card => new CardInstance
-            {
-                CardId = card.Id,
-                Geometry = new CardGeometry
-                {
-                    X = card.X,
-                    Y = card.Y,
-                    Width = card.Width,
-                    Height = card.Height
-                }
-            }).ToList(),
+            Cards = project.Cards
+                .Select(CardMapper.ToInstance)
+                .ToList(),
             Tags = project.Tags.ToList()
         };
 
@@ -208,12 +214,4 @@ public sealed class StorageOrchestrator
                 "A project cannot contain duplicate card IDs.");
         }
     }
-
-    private static CardGeometry GetWelcomeGeometry() => new()
-    {
-        X = 100,
-        Y = 100,
-        Width = 560,
-        Height = 280
-    };
 }
