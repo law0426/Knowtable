@@ -1,8 +1,6 @@
-
 import { useState } from "react";
 
 export default function ProjectSelector({
-    projectTitle,
     loadProject,
     isLoading,
     projectsDirectoryHandle,
@@ -20,7 +18,6 @@ export default function ProjectSelector({
     async function handleClick() {
         setSelectionError(null);
 
-        // First connect, or restore permission, to Projects.
         if (!isConnected) {
             await connectProjectsDirectory();
             return;
@@ -36,14 +33,12 @@ export default function ProjectSelector({
         setIsSelecting(true);
 
         try {
-            // Open the native picker inside the Projects directory.
             const directory = await window.showDirectoryPicker({
                 id: "knowtable-project",
                 mode: "read",
                 startIn: projectsDirectoryHandle,
             });
 
-            // Read the selected project's manifest.
             const manifestHandle = await directory.getFileHandle(
                 "project.json"
             );
@@ -57,7 +52,6 @@ export default function ProjectSelector({
                 );
             }
 
-            // Load through the existing API.
             const loaded = await loadProject(project.id);
 
             if (!loaded) {
@@ -81,47 +75,36 @@ export default function ProjectSelector({
         }
     }
 
-    let buttonLabel;
-
-    if (projectsDirectoryStatus === "checking") {
-        buttonLabel = "Checking Projects folder...";
-    } else if (!isConnected) {
-        buttonLabel = projectsDirectoryStatus === "needs-permission"
-            ? "Reconnect Projects folder"
-            : "Connect Projects folder";
-    } else {
-        buttonLabel = `Current project: ${projectTitle || "Unsaved project"}`;
-    }
+    const buttonLabel =
+        projectsDirectoryStatus === "checking"
+            ? "Checking..."
+            : !isConnected
+                ? projectsDirectoryStatus === "needs-permission"
+                    ? "Reconnect folder"
+                    : "Connect folder"
+                : "Load";
 
     return (
-        <div style={{
-            position: "fixed",
-            top: 16,
-            left: 150,
-            zIndex: 10000,
-        }}>
+        <div style={{ minWidth: 0 }}>
             <button
                 type="button"
                 onClick={handleClick}
-                disabled={isLoading || isSelecting ||
-                    projectsDirectoryStatus === "checking"}
+                disabled={
+                    isLoading ||
+                    isSelecting ||
+                    projectsDirectoryStatus === "checking"
+                }
                 style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "9px 12px",
-                    background: "white",
-                    border: "1px solid #ccc",
-                    borderRadius: 5,
+                    width: "100%",
+                    padding: "var(--project-panel-action-button-padding, 9px 6px)",
                     cursor: isSelecting ? "wait" : "pointer",
                 }}
             >
-                {isSelecting ? "Opening project..." : buttonLabel}
-                {isConnected && <span aria-hidden="true">▾</span>}
+                {isSelecting ? "Loading..." : buttonLabel}
             </button>
 
             {(selectionError || projectsDirectoryError) && (
-                <p role="alert" style={{ color: "red" }}>
+                <p role="alert" style={{ color: "red", fontSize: 12 }}>
                     {selectionError || projectsDirectoryError}
                 </p>
             )}

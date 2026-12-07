@@ -6,23 +6,21 @@ export default function NewProjectButton({
     async function handleClick() {
         const success = await startNewProject();
 
-        if (success) resetCamera();
+        if (success && resetCamera) resetCamera();
     }
+
     return (
         <button
             type="button"
             onClick={handleClick}
             disabled={isStartingNewProject}
             style={{
-                position: "fixed",
-                top: 16,
-                left: 16,
-                zIndex: 10000,
-                padding: "10px 18px",
+                width: "100%",
+                padding: "var(--project-panel-action-button-padding, 9px 6px)",
                 cursor: isStartingNewProject ? "wait" : "pointer",
             }}
         >
-            {isStartingNewProject ? "Starting..." : "New project"}
+            {isStartingNewProject ? "Starting..." : "New"}
         </button>
     );
 }

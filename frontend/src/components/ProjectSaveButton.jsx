@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import useProjectService from "../hooks/useProjectService";
 
@@ -6,6 +5,7 @@ export default function ProjectSaveButton({
     projectId,
     projectTitle,
     projectTags,
+    projectsDirectoryHandle,
     cards,
     isDirty,
     isProjectDetailsDirty,
@@ -46,33 +46,36 @@ export default function ProjectSaveButton({
         }
 
         try {
-            // Check existing project titles.
-            const response = await fetch("/api/projects");
-
-            if (!response.ok) {
-                throw new Error(
-                    `Loading projects failed (${response.status}).`
-                );
+            if (!projectsDirectoryHandle) {
+                setNameError("Connect your Projects folder first.");
+                return;
             }
 
-            const projects = await response.json();
+            try {
+                await projectsDirectoryHandle.getDirectoryHandle(title);
 
-            const duplicate = projects.some(
-                project =>
-                    (project.title ?? "").trim().toLowerCase() ===
-                    title.toLowerCase()
-            );
-
-            if (duplicate) {
-                setNameError(
-                    "A project with this title already exists."
-                );
+                setNameError("A folder with this name already exists.");
                 return;
+
+            } catch (err) {
+                if (err.name === "TypeMismatchError") {
+                    setNameError("An item with this name already exists.");
+                    return;
+                }
+
+                if (err.name !== "NotFoundError") {
+                    throw err;
+                }
             }
 
             setNameError(null);
 
-            await saveProject(cards, title);
+            const result = await saveProject(cards, title);
+
+            if (!result?.success) {
+                setNameError(result?.error ?? "Project could not be saved.");
+                return;
+            }
 
             setIsNaming(false);
 
@@ -87,22 +90,18 @@ export default function ProjectSaveButton({
 
     return (
         <>
-            <div style={{
-                position: "fixed",
-                top: 16,
-                right: 16,
-                zIndex: 10000,
-            }}>
+            <div style={{ minWidth: 0 }}>
                 <button
                     type="button"
                     onClick={handleSaveClick}
                     disabled={saveDisabled}
                     style={{
-                        padding: "10px 18px",
+                        width: "100%",
+                        padding: "var(--project-panel-action-button-padding, 9px 6px)",
                         cursor: isSaving ? "wait" : "pointer",
                     }}
                 >
-                    {isSaving ? "Saving..." : "Save project"}
+                    {isSaving ? "Saving..." : "Save"}
                 </button>
 
                 {error && (

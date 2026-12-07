@@ -15,12 +15,16 @@ export default function useProjectService({
     const saveProject = useCallback(async (cards, titleOverride) => {
         const isDraft = !projectId;
 
-        if ((!isDraft && !isDirty && !isProjectDetailsDirty) || isSaving) return;
+        if ((!isDraft && !isDirty && !isProjectDetailsDirty) || isSaving) {
+            return { success: false, error: null };
+        }
+
         const title = (titleOverride ?? projectTitle ?? "").trim();
 
         if (isDraft && !title) {
-            setError("A project title is required.");
-            return;
+            const message = "A project title is required.";
+            setError(message);
+            return { success: false, error: message };
         }
 
         const endpoint = isDraft
@@ -59,11 +63,19 @@ export default function useProjectService({
 
             const project = await response.json();
 
-            // Synchronize the active project after every successful save.
             activateSavedProject(project);
 
+            return { success: true };
+
         } catch (err) {
-            setError(err.message);
+            const message = err instanceof Error
+                ? err.message
+                : "An unexpected save error occurred.";
+
+            setError(message);
+
+            return { success: false, error: message };
+
         } finally {
             setIsSaving(false);
         }
