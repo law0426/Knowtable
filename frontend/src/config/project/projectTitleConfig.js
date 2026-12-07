@@ -1,17 +1,43 @@
 export const projectTitleConfig = {
     // Text appearance
-    restingOpacity: 0.55,
+    textColor: "#ffffff",
+    panelTextColor: "#222222",
+    textBlendMode: "difference",
+    restingOpacity: 0.09,
     textProximityStart: 200,
-    textFullOpacityDistance: 90,
+    textFullOpacityDistance: 10,
 
-    // Pencil icon
-    pencilRevealDistance: 110,
+    // Expand icon
+    pencilRevealDistance: 20,
+
+    // Distance-responsive text shadow
+    textShadow: {
+        proximityStart: 250,
+        fullOpacityDistance: 40,
+        restingOpacity: 0.25,
+        maxOpacity: 0.75,
+        blur: 2.5,
+        offsetX: 3,
+        offsetY: 2,
+    },
 
     // Cursor-sensitive border
-    borderActivationDistance: 45,
-    borderIlluminationRadius: 35,
-    borderIlluminationIntensity: 0.7,
+    borderActivationDistance: 75,
+    borderIlluminationRadius: 65,
+    borderIlluminationIntensity: 0.99,
+    borderThickness: 1.5,
+
+    // Title shape
+    borderRadius: 7,
+
+    // Border shadow
+    borderShadow: {
+        color: "rgba(0, 0, 0, 0.99)",
+        blur: 1.5,
+        offsetX: 2,
+        offsetY: 2,
+    },
 
     // Animation
-    transitionDuration: 180,
+    transitionDuration: 120,
 };

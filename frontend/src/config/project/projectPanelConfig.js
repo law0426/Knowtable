@@ -5,8 +5,8 @@ export const projectPanelConfig = {
     },
 
     positioning: {
-        topOffset: 16,
-        leftOffset: 0,
+        topOffset: 8,
+        leftOffset: 8,
     },
 
     spacing: {
