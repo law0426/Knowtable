@@ -148,7 +148,7 @@ export default function FloatingProjectTitle({
             <span
                 aria-hidden="true"
                 style={{
-                    opacity: pencilOpacity,
+                    opacity: expandIconOpacity,
                     display: "flex",
                     alignItems: "center",
                     transition: `opacity ${config.transitionDuration}ms ease`,

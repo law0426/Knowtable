@@ -12,6 +12,7 @@
   "dependencies": {
     "@tiptap/react": "^3.32.0",
     "@tiptap/starter-kit": "^3.32.0",
+    "lucide-react": "^1.88.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
