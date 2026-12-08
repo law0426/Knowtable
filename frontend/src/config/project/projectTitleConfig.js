@@ -18,9 +18,9 @@ export const projectTitleConfig = {
 
     // Expand icon
     copyIcon: {
-        revealDistance: 20,
-        size: 14,
-        strokeWidth: 1.7,
+        revealDistance: 15,
+        size: 24,
+        strokeWidth: 2.1,
     },
 
     // Edit icon
@@ -34,7 +34,7 @@ export const projectTitleConfig = {
     textShadow: {
         proximityStart: 250,
         fullOpacityDistance: 40,
-        restingOpacity: 0.25,
+        restingOpacity: 0.5,
         maxOpacity: 1,
         blur: 2.5,
         offsetX: 3,

@@ -1,6 +1,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Copy, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
+import ExpandDownIcon from "./ExpandDownIcon";
 import { projectTitleConfig } from "../config/project/projectTitleConfig";
 
 function getDistanceToElement(rect, x, y) {
@@ -465,9 +466,11 @@ export default function FloatingProjectTitle({
                     )`,
                 }}
             >
-                <Copy
+                <ExpandDownIcon
+                    active={expandIconOpacity > 0}
                     size={config.copyIcon.size}
                     strokeWidth={config.copyIcon.strokeWidth}
+                    transitionDuration={config.transitionDuration}
                 />
             </span>
 
