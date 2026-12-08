@@ -1,4 +1,7 @@
+
 import { useState } from "react";
+import { FolderOpen } from "lucide-react";
+import ProjectPanelActionButton from "./ProjectPanelActionButton";
 
 export default function ProjectSelector({
     loadProject,
@@ -75,36 +78,44 @@ export default function ProjectSelector({
         }
     }
 
-    const buttonLabel =
-        projectsDirectoryStatus === "checking"
-            ? "Checking..."
-            : !isConnected
-                ? projectsDirectoryStatus === "needs-permission"
-                    ? "Reconnect folder"
-                    : "Connect folder"
-                : "Load";
+    let buttonLabel;
+
+    if (projectsDirectoryStatus === "checking") {
+        buttonLabel = "Checking...";
+    } else if (!isConnected) {
+        buttonLabel =
+            projectsDirectoryStatus === "needs-permission"
+                ? "Reconnect"
+                : "Connect";
+    } else {
+        buttonLabel = "Load";
+    }
 
     return (
         <div style={{ minWidth: 0 }}>
-            <button
-                type="button"
+            <ProjectPanelActionButton
+                icon={FolderOpen}
                 onClick={handleClick}
                 disabled={
                     isLoading ||
                     isSelecting ||
                     projectsDirectoryStatus === "checking"
                 }
-                style={{
-                    width: "100%",
-                    padding: "var(--project-panel-action-button-padding, 9px 6px)",
-                    cursor: isSelecting ? "wait" : "pointer",
-                }}
+                ariaLabel="Load project"
             >
                 {isSelecting ? "Loading..." : buttonLabel}
-            </button>
+            </ProjectPanelActionButton>
 
             {(selectionError || projectsDirectoryError) && (
-                <p role="alert" style={{ color: "red", fontSize: 12 }}>
+                <p
+                    role="alert"
+                    style={{
+                        color: "#ff7777",
+                        fontSize: 11,
+                        margin: "6px 2px 0",
+                        overflowWrap: "anywhere",
+                    }}
+                >
                     {selectionError || projectsDirectoryError}
                 </p>
             )}

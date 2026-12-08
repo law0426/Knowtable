@@ -1,5 +1,8 @@
+
 import { useState } from "react";
+import { Save } from "lucide-react";
 import useProjectService from "../hooks/useProjectService";
+import ProjectPanelActionButton from "./ProjectPanelActionButton";
 
 export default function ProjectSaveButton({
     projectId,
@@ -73,7 +76,9 @@ export default function ProjectSaveButton({
             const result = await saveProject(cards, title);
 
             if (!result?.success) {
-                setNameError(result?.error ?? "Project could not be saved.");
+                setNameError(
+                    result?.error ?? "Project could not be saved."
+                );
                 return;
             }
 
@@ -91,40 +96,47 @@ export default function ProjectSaveButton({
     return (
         <>
             <div style={{ minWidth: 0 }}>
-                <button
-                    type="button"
+                <ProjectPanelActionButton
+                    icon={Save}
                     onClick={handleSaveClick}
                     disabled={saveDisabled}
-                    style={{
-                        width: "100%",
-                        padding: "var(--project-panel-action-button-padding, 9px 6px)",
-                        cursor: isSaving ? "wait" : "pointer",
-                    }}
+                    ariaLabel="Save project"
                 >
                     {isSaving ? "Saving..." : "Save"}
-                </button>
+                </ProjectPanelActionButton>
 
                 {error && (
-                    <p role="alert">
+                    <p
+                        role="alert"
+                        style={{
+                            color: "#ff7777",
+                            fontSize: 11,
+                            margin: "6px 2px 0",
+                            overflowWrap: "anywhere",
+                        }}
+                    >
                         Save failed: {error}
                     </p>
                 )}
             </div>
 
             {isNaming && (
-                <div style={{
-                    position: "fixed",
-                    inset: 0,
-                    background: "rgba(0, 0, 0, 0.4)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    zIndex: 20000,
-                }}>
+                <div
+                    style={{
+                        position: "fixed",
+                        inset: 0,
+                        background: "rgba(0, 0, 0, 0.4)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        zIndex: 20000,
+                    }}
+                >
                     <form
                         onSubmit={handleCreateProject}
                         style={{
                             background: "white",
+                            color: "#222",
                             padding: 24,
                             borderRadius: 8,
                             width: 320,
@@ -141,23 +153,30 @@ export default function ProjectSaveButton({
                             autoFocus
                             type="text"
                             value={draftTitle}
-                            onChange={e => setDraftTitle(e.target.value)}
+                            onChange={event =>
+                                setDraftTitle(event.target.value)
+                            }
                             placeholder="Project title"
                             maxLength={150}
                             style={{ padding: 9 }}
                         />
 
                         {nameError && (
-                            <p role="alert" style={{ color: "red", margin: 0 }}>
+                            <p
+                                role="alert"
+                                style={{ color: "red", margin: 0 }}
+                            >
                                 {nameError}
                             </p>
                         )}
 
-                        <div style={{
-                            display: "flex",
-                            justifyContent: "flex-end",
-                            gap: 8,
-                        }}>
+                        <div
+                            style={{
+                                display: "flex",
+                                justifyContent: "flex-end",
+                                gap: 8,
+                            }}
+                        >
                             <button
                                 type="button"
                                 onClick={() => setIsNaming(false)}

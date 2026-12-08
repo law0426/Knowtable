@@ -1,3 +1,7 @@
+
+import { Plus } from "lucide-react";
+import ProjectPanelActionButton from "./ProjectPanelActionButton";
+
 export default function NewProjectButton({
     startNewProject,
     isStartingNewProject,
@@ -6,21 +10,19 @@ export default function NewProjectButton({
     async function handleClick() {
         const success = await startNewProject();
 
-        if (success && resetCamera) resetCamera();
+        if (success && resetCamera) {
+            resetCamera();
+        }
     }
 
     return (
-        <button
-            type="button"
+        <ProjectPanelActionButton
+            icon={Plus}
             onClick={handleClick}
             disabled={isStartingNewProject}
-            style={{
-                width: "100%",
-                padding: "var(--project-panel-action-button-padding, 9px 6px)",
-                cursor: isStartingNewProject ? "wait" : "pointer",
-            }}
+            ariaLabel="Create new project"
         >
             {isStartingNewProject ? "Starting..." : "New"}
-        </button>
+        </ProjectPanelActionButton>
     );
 }

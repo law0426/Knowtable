@@ -1,6 +1,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, Pencil } from "lucide-react";
 import { projectTitleConfig } from "../config/project/projectTitleConfig";
 
 function getDistanceToElement(rect, x, y) {
@@ -16,7 +16,7 @@ export default function FloatingProjectTitle({
     onToggle,
 }) {
     const titleRef = useRef(null);
-    const shadowFilterId = `project-title-shadow-${useId().replace(/:/g, "")}`;
+    const shadowFilterId = useId().replace(/:/g, "");
 
     const [pointer, setPointer] = useState({
         distance: Infinity,
@@ -25,12 +25,49 @@ export default function FloatingProjectTitle({
     });
 
     const [isKeyboardFocused, setIsKeyboardFocused] = useState(false);
+    const [displayTitle, setDisplayTitle] = useState(
+        title || "Unsaved project"
+    );
+    const [draftTitle, setDraftTitle] = useState(
+        title || "Unsaved project"
+    );
+    const [canEdit, setCanEdit] = useState(false);
+    const [isFieldHovered, setIsFieldHovered] = useState(false);
+    const [isFieldFocused, setIsFieldFocused] = useState(false);
+
+    const inputRef = useRef(null);
+    const originalTitleRef = useRef(title || "Unsaved project");
+    const editingSessionRef = useRef(false);
 
     const config = projectTitleConfig;
     const shadowConfig = config.textShadow;
-    const displayTitle = title || "Unsaved project";
+    const currentTitle = title || "Unsaved project";
 
-    // Track the cursor across the entire browser window.
+    // Synchronize when another project is loaded.
+    useEffect(() => {
+        setDisplayTitle(currentTitle);
+        setDraftTitle(currentTitle);
+        originalTitleRef.current = currentTitle;
+        editingSessionRef.current = false;
+    }, [currentTitle]);
+
+    // Delay editing after the panel expands.
+    useEffect(() => {
+        if (!isOpen) {
+            setCanEdit(false);
+            return;
+        }
+
+        setCanEdit(false);
+
+        const timeoutId = window.setTimeout(() => {
+            setCanEdit(true);
+        }, config.editEnableDelay);
+
+        return () => window.clearTimeout(timeoutId);
+    }, [isOpen, config.editEnableDelay]);
+
+    // Track cursor position across the browser window.
     useEffect(() => {
         function handlePointerMove(event) {
             if (event.pointerType === "touch") return;
@@ -73,7 +110,7 @@ export default function FloatingProjectTitle({
 
     const distance = pointer.distance;
 
-    // Calculate shadow opacity independently of text opacity.
+    // Shadow opacity.
     const shadowProgress =
         !Number.isFinite(distance) ||
         distance >= shadowConfig.proximityStart
@@ -89,9 +126,9 @@ export default function FloatingProjectTitle({
         (shadowConfig.maxOpacity - shadowConfig.restingOpacity) *
         shadowProgress;
 
-    // Calculate main text opacity.
+    // Text opacity.
     const textOpacity =
-        isOpen || isKeyboardFocused
+        isKeyboardFocused
             ? 1
             : distance >= config.textProximityStart
                 ? config.restingOpacity
@@ -106,21 +143,18 @@ export default function FloatingProjectTitle({
                       );
 
     const expandIconOpacity =
-        isOpen || isKeyboardFocused
-            ? 1
-            : distance >= config.pencilRevealDistance
-                ? 0
-                : 1 - distance / config.pencilRevealDistance;
-
-    const borderOpacity =
-        isOpen || isKeyboardFocused
+        distance >= config.copyIcon.revealDistance
             ? 0
-            : distance >= config.borderActivationDistance
-                ? 0
-                : config.borderIlluminationIntensity *
-                  (1 - distance / config.borderActivationDistance);
+            : 1 - distance / config.copyIcon.revealDistance;
 
-    // Outer wrapper: casts a shadow from the illuminated shape.
+    // Local border illumination.
+    const borderOpacity =
+        distance >= config.borderActivationDistance
+            ? 0
+            : config.borderIlluminationIntensity *
+              (1 - distance / config.borderActivationDistance);
+
+    // Outer wrapper: shadow follows the illuminated border.
     const illuminatedBorder = {
         position: "absolute",
         inset: 0,
@@ -135,13 +169,12 @@ export default function FloatingProjectTitle({
         transition: `opacity ${config.transitionDuration}ms ease`,
     };
 
-    // Inner element: defines the locally illuminated border shape.
+    // Inner mask: controls the locally illuminated border shape.
     const illuminatedBorderMask = {
         position: "absolute",
         inset: 0,
-        display: "block",
-        padding: `${config.borderThickness}px`,
-        borderRadius: `${config.borderRadius}px`,
+        padding: config.borderThickness,
+        borderRadius: config.borderRadius,
         pointerEvents: "none",
         background: `radial-gradient(
             circle ${config.borderIlluminationRadius}px at
@@ -154,13 +187,131 @@ export default function FloatingProjectTitle({
         WebkitMaskComposite: "xor",
         maskComposite: "exclude",
     };
+    // Begin a new editing session.
+    function handleFieldFocus() {
+        setIsFieldFocused(true);
 
-    const shadowFontStyle = {
-        fontFamily: "inherit",
-        fontSize: "16px",
-        fontWeight: 600,
-    };
+        if (!canEdit) return;
 
+        originalTitleRef.current = displayTitle;
+        setDraftTitle(displayTitle);
+        editingSessionRef.current = true;
+    }
+
+    // Confirm the local draft.
+    function commitEdit() {
+        if (!editingSessionRef.current) return;
+
+        const nextTitle = draftTitle.trim() ||
+            originalTitleRef.current;
+
+        setDisplayTitle(nextTitle);
+        setDraftTitle(nextTitle);
+
+        editingSessionRef.current = false;
+    }
+
+    // Cancel the entire unconfirmed editing session.
+    function cancelEdit() {
+        const originalTitle = originalTitleRef.current;
+
+        setDisplayTitle(originalTitle);
+        setDraftTitle(originalTitle);
+
+        editingSessionRef.current = false;
+        inputRef.current?.blur();
+    }
+
+    function handleFieldKeyDown(event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+
+            commitEdit();
+            event.currentTarget.blur();
+        }
+
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+
+            cancelEdit();
+        }
+    }
+
+    // Expanded state: editable title field.
+    if (isOpen) {
+        return (
+            <div
+                style={{
+                    position: "relative",
+                    width: "100%",
+                }}
+                onMouseEnter={() => setIsFieldHovered(true)}
+                onMouseLeave={() => setIsFieldHovered(false)}
+            >
+                <input
+                    ref={inputRef}
+                    type="text"
+                    value={draftTitle}
+                    disabled={!canEdit}
+                    maxLength={150}
+                    aria-label="Project title"
+                    onFocus={handleFieldFocus}
+                    onBlur={() => {
+                        setIsFieldFocused(false);
+                        commitEdit();
+                    }}
+                    onChange={event => setDraftTitle(event.target.value)}
+                    onKeyDown={handleFieldKeyDown}
+                    style={{
+                        width: "100%",
+                        boxSizing: "border-box",
+                        padding: "7px 34px 7px 10px",
+                        fontFamily: "inherit",
+                        fontSize: 16,
+                        fontWeight: 600,
+                        color: config.panelTextColor,
+                        background: isFieldHovered
+                            ? config.fieldHoverBackground
+                            : config.fieldBackground,
+                        border: `1px solid ${
+                            isFieldFocused
+                                ? config.fieldFocusBorderColor
+                                : config.fieldBorderColor
+                        }`,
+                        borderRadius: `${config.fieldBorderRadius}px`,
+                        outline: "none",
+                        opacity: 1,
+                        cursor: canEdit ? "text" : "default",
+                        transition: `background ${config.transitionDuration}ms ease,
+                            border-color ${config.transitionDuration}ms ease`,
+                    }}
+                />
+
+                <span
+                    aria-hidden="true"
+                    style={{
+                        position: "absolute",
+                        right: 10,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        display: "flex",
+                        alignItems: "center",
+                        color: config.panelTextColor,
+                        opacity: config.pencilIcon.opacity,
+                        pointerEvents: "none",
+                    }}
+                >
+                    <Pencil
+                        size={config.pencilIcon.size}
+                        strokeWidth={config.pencilIcon.strokeWidth}
+                    />
+                </span>
+            </div>
+        );
+    }
+
+    // Collapsed state: floating project title.
     return (
         <button
             ref={titleRef}
@@ -172,8 +323,7 @@ export default function FloatingProjectTitle({
                 )
             }
             onBlur={() => setIsKeyboardFocused(false)}
-            onPointerDown={() => setIsKeyboardFocused(false)}
-            aria-expanded={isOpen}
+            aria-expanded={false}
             aria-label={`Open project panel: ${displayTitle}`}
             style={{
                 position: "relative",
@@ -181,16 +331,14 @@ export default function FloatingProjectTitle({
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 12,
-                width: isOpen ? "100%" : "max-content",
+                width: "max-content",
                 padding: "7px 10px",
                 background: "transparent",
-                color: isOpen
-                    ? (config.panelTextColor || "#222222")
-                    : (config.textColor || "#FFFFFF"),
-                border: isOpen || isKeyboardFocused
-                    ? "1px solid rgba(128, 128, 128, 0.55)"
-                    : "1px solid transparent",
-                borderRadius: `${config.borderRadius}px`,
+                color: config.textColor,
+                border: isKeyboardFocused
+                    ? `${config.borderThickness}px solid rgba(128, 128, 128, 0.55)`
+                    : `${config.borderThickness}px solid transparent`,
+                borderRadius: config.borderRadius,
                 font: "inherit",
                 fontWeight: 600,
                 fontSize: 16,
@@ -200,10 +348,8 @@ export default function FloatingProjectTitle({
                 outline: isKeyboardFocused
                     ? "2px solid currentColor"
                     : "none",
-                transition: `border-color ${config.transitionDuration}ms ease`,
             }}
         >
-            {/* Text wrapper: hidden text preserves the exact layout dimensions. */}
             <span
                 aria-hidden="true"
                 style={{
@@ -213,6 +359,7 @@ export default function FloatingProjectTitle({
                     fontSize: 16,
                     fontWeight: 600,
                     lineHeight: 1.2,
+                    whiteSpace: "nowrap",
                 }}
             >
                 <span style={{ visibility: "hidden" }}>
@@ -253,7 +400,6 @@ export default function FloatingProjectTitle({
                                 result="offsetBlurred"
                             />
 
-                            {/* Remove the original letter silhouettes from the shadow. */}
                             <feComposite
                                 in="offsetBlurred"
                                 in2="SourceAlpha"
@@ -275,48 +421,59 @@ export default function FloatingProjectTitle({
                         </filter>
                     </defs>
 
-                    {/* Shadow layer */}
                     <text
                         x="0"
                         y="16"
                         filter={`url(#${shadowFilterId})`}
                         fill="#000000"
-                        style={shadowFontStyle}
+                        style={{
+                            fontFamily: "inherit",
+                            fontSize: "16px",
+                            fontWeight: 600,
+                        }}
                     >
                         {displayTitle}
                     </text>
 
-                    {/* Independent main text layer */}
                     <text
                         x="0"
                         y="16"
-                        fill={isOpen
-                            ? (config.panelTextColor || "#222222")
-                            : config.textColor}
-                        fillOpacity={isOpen ? 1 : textOpacity}
-                        style={shadowFontStyle}
+                        fill={config.textColor}
+                        fillOpacity={textOpacity}
+                        style={{
+                            fontFamily: "inherit",
+                            fontSize: "16px",
+                            fontWeight: 600,
+                        }}
                     >
                         {displayTitle}
-                    </text>                </svg>
+                    </text>
+                </svg>
             </span>
 
-            {/* Expand icon */}
             <span
                 aria-hidden="true"
                 style={{
                     display: "flex",
                     alignItems: "center",
                     opacity: expandIconOpacity,
-                    filter: `drop-shadow(0 ${shadowConfig.offsetY}px ${shadowConfig.blur}px rgba(0, 0, 0, ${shadowOpacity}))`,
-                    transition: `opacity ${config.transitionDuration}ms ease`,
+                    filter: `drop-shadow(
+                        ${shadowConfig.offsetX || 0}px
+                        ${shadowConfig.offsetY}px
+                        ${shadowConfig.blur}px
+                        ${shadowConfig.color}
+                    )`,
                 }}
             >
-                <Copy size={14} strokeWidth={1.7} />
+                <Copy
+                    size={config.copyIcon.size}
+                    strokeWidth={config.copyIcon.strokeWidth}
+                />
             </span>
 
-            {/* Cursor-sensitive border */}
             <span aria-hidden="true" style={illuminatedBorder}>
                 <span style={illuminatedBorderMask} />
-            </span>        </button>
+            </span>
+        </button>
     );
 }
